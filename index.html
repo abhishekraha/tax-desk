@@ -199,9 +199,10 @@
       <div class="modal-body">
         <input type="hidden" id="lotIdInput">
         <div class="form-grid">
-          <div class="field">
-            <label for="lotSymbolInput">Symbol (e.g. TCS.NS, AAPL, SBER.ME)</label>
-            <input id="lotSymbolInput" type="text" required placeholder="TCS.NS">
+          <div class="field field-ac-wrap">
+            <label for="lotSymbolInput">Symbol or Company Name</label>
+            <input id="lotSymbolInput" type="text" required placeholder="e.g. Data Patterns, TCS.NS, AAPL" autocomplete="off">
+            <div id="symbolSearchResults" class="symbol-autocomplete hidden" role="listbox"></div>
           </div>
           <div class="field">
             <label for="lotQtyInput">Quantity</label>
@@ -267,7 +268,7 @@
       <label for="quoteProxyInput">Optional CORS Proxy URL for Live Quotes</label>
       <input id="quoteProxyInput" type="url" placeholder="https://your-cors-proxy.example.com">
       <span style="font-size: 0.7rem; color: var(--text-dim);">
-        GitHub Pages runs purely in your browser. Public Yahoo Finance blocks direct browser CORS, so live lookup uses this proxy if set; manual sell price always works offline.
+        GitHub Pages runs purely in your browser. Public Yahoo Finance blocks direct browser CORS, so live lookup and Yahoo name search use this proxy if set (see <code>cloudflare-worker/worker.js</code> in the repo). Manual sell price and built-in instrument lookup always work offline.
       </span>
     </div>
     <button type="button" id="btnSavePrefs" class="btn btn-primary btn-sm">Save Settings</button>

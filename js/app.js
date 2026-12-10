@@ -15,7 +15,8 @@ import {
   savePrefs,
   validateLotInput
 } from './storage.js';
-import { convertCurrency, fetchLiveFxRates, fetchLiveQuote, getFxRates } from './quotes.js';
+import { convertCurrency, fetchLiveFxRates, fetchLiveQuote, getFxRates, searchYahooSymbols } from './quotes.js';
+import { searchLocalInstruments } from './instruments.js';
 
 const CURRENCY_SYMBOLS = {
   USD: '$', INR: '₹', EUR: '€', GBP: '£', AED: 'د.إ ', RUB: '₽',
@@ -272,6 +273,7 @@ function runEstimate() {
 
 function openLotModal(lot = null) {
   el('lotModalErr').classList.add('hidden');
+  el('symbolSearchResults').classList.add('hidden');
   el('lotModalTitle').textContent = lot ? 'Edit Holding Lot' : 'Add Holding Lot';
   el('lotIdInput').value = lot ? lot.id : '';
   el('lotSymbolInput').value = lot ? lot.symbol : (selectedSymbol || '');
@@ -281,6 +283,61 @@ function openLotModal(lot = null) {
   el('lotNotesInput').value = lot ? lot.notes : '';
   el('lotModal').showModal();
 }
+
+let symbolSearchTimer = null;
+
+function renderSymbolSearchResults(items) {
+  const box = el('symbolSearchResults');
+  if (!items || items.length === 0) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = items.map(item => `
+    <button type="button" class="symbol-ac-item" data-pick-symbol="${escapeHtml(item.symbol)}">
+      <span>
+        <strong class="mono-num text-cyan">${escapeHtml(item.symbol)}</strong>
+        <span style="color:var(--text-muted); margin-left:0.35rem;">${escapeHtml(item.name || '')}</span>
+      </span>
+      <span class="pill">${escapeHtml(item.exchange || '')}</span>
+    </button>
+  `).join('');
+  box.classList.remove('hidden');
+}
+
+el('lotSymbolInput').addEventListener('input', () => {
+  const q = el('lotSymbolInput').value.trim();
+  if (!q) {
+    renderSymbolSearchResults([]);
+    return;
+  }
+  const local = searchLocalInstruments(q, 8);
+  renderSymbolSearchResults(local);
+
+  clearTimeout(symbolSearchTimer);
+  if (prefs.quoteProxyUrl && q.length >= 2) {
+    symbolSearchTimer = setTimeout(async () => {
+      try {
+        const remote = await searchYahooSymbols(q, prefs.quoteProxyUrl);
+        if (remote.length > 0 && el('lotSymbolInput').value.trim() === q) {
+          const seen = new Set(remote.map(r => r.symbol));
+          const merged = [...remote, ...local.filter(l => !seen.has(l.symbol))].slice(0, 8);
+          renderSymbolSearchResults(merged);
+        }
+      } catch {
+        // Keep local results silently
+      }
+    }, 250);
+  }
+});
+
+el('symbolSearchResults').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-pick-symbol]');
+  if (!btn) return;
+  el('lotSymbolInput').value = btn.dataset.pickSymbol;
+  renderSymbolSearchResults([]);
+  el('lotQtyInput').focus();
+});
 
 function loadSamplePortfolio() {
   lots = SAMPLE_LOTS.map(validateLotInput);

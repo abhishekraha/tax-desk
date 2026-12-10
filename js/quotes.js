@@ -80,3 +80,25 @@ export async function fetchLiveQuote(symbol, proxyBaseUrl = '') {
     source: proxyBaseUrl ? 'Yahoo (via proxy)' : 'Yahoo Finance'
   };
 }
+
+/**
+ * Optional live Yahoo Finance symbol search via user-configured CORS proxy.
+ */
+export async function searchYahooSymbols(query, proxyBaseUrl = '') {
+  const clean = String(query || '').trim();
+  if (!clean || !proxyBaseUrl) return [];
+  const yahooUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(clean)}&quotesCount=8&newsCount=0`;
+  const targetUrl = `${proxyBaseUrl.replace(/\/$/, '')}/${yahooUrl}`;
+  const res = await fetch(targetUrl);
+  if (!res.ok) return [];
+  const data = await res.json();
+  const quotes = Array.isArray(data?.quotes) ? data.quotes : [];
+  return quotes
+    .filter(q => q?.symbol && (q.quoteType === 'EQUITY' || q.quoteType === 'ETF' || !q.quoteType))
+    .slice(0, 8)
+    .map(q => ({
+      symbol: String(q.symbol).toUpperCase(),
+      name: q.shortname || q.longname || q.symbol,
+      exchange: q.exchDisp || q.exchange || ''
+    }));
+}
