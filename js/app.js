@@ -62,9 +62,15 @@ function renderHoldings() {
   el('sumSymbols').textContent = String(syms.length);
   el('sumLots').textContent = String(lots.length);
 
+  const countryCode = el('taxCountrySelect').value;
+  const targetCurrency = TAX_COUNTRIES[countryCode]?.currency || 'USD';
   const fx = getFxRates();
-  const totalUsd = lots.reduce((acc, l) => acc + convertCurrency(l.quantity * l.buyPrice, inferNativeCurrency(l.symbol), 'USD', fx), 0);
-  el('sumInvestedUsd').textContent = formatMoney(totalUsd, 'USD');
+  const totalInvested = lots.reduce(
+    (acc, l) => acc + convertCurrency(l.quantity * l.buyPrice, inferNativeCurrency(l.symbol), targetCurrency, fx),
+    0
+  );
+  el('sumInvestedLbl').textContent = `Total Invested (${targetCurrency} Eq.)`;
+  el('sumInvestedUsd').textContent = formatMoney(totalInvested, targetCurrency);
 
   const container = el('holdingsContainer');
   if (lots.length === 0) {
@@ -85,7 +91,6 @@ function renderHoldings() {
     selectedSymbol = syms[0];
   }
 
-  const countryCode = el('taxCountrySelect').value;
   container.innerHTML = syms.map(sym => {
     const symLots = lots.filter(l => l.symbol === sym).sort((a, b) => a.buyDate.localeCompare(b.buyDate));
     const curr = inferNativeCurrency(sym);
