@@ -15,7 +15,8 @@ import {
   savePrefs,
   validateLotInput
 } from './storage.js';
-import { convertCurrency, fetchLiveFxRates, fetchLiveQuote, getFxRates } from './quotes.js';
+import { convertCurrency, fetchLiveFxRates, fetchLiveQuote, getFxRates, searchYahooSymbols } from './quotes.js';
+import { searchLocalInstruments } from './instruments.js';
 
 const CURRENCY_SYMBOLS = {
   USD: '$', INR: '₹', EUR: '€', GBP: '£', AED: 'د.إ ', RUB: '₽',
@@ -61,9 +62,15 @@ function renderHoldings() {
   el('sumSymbols').textContent = String(syms.length);
   el('sumLots').textContent = String(lots.length);
 
+  const countryCode = el('taxCountrySelect').value;
+  const targetCurrency = TAX_COUNTRIES[countryCode]?.currency || 'USD';
   const fx = getFxRates();
-  const totalUsd = lots.reduce((acc, l) => acc + convertCurrency(l.quantity * l.buyPrice, inferNativeCurrency(l.symbol), 'USD', fx), 0);
-  el('sumInvestedUsd').textContent = formatMoney(totalUsd, 'USD');
+  const totalInvested = lots.reduce(
+    (acc, l) => acc + convertCurrency(l.quantity * l.buyPrice, inferNativeCurrency(l.symbol), targetCurrency, fx),
+    0
+  );
+  el('sumInvestedLbl').textContent = `Total Invested (${targetCurrency} Eq.)`;
+  el('sumInvestedUsd').textContent = formatMoney(totalInvested, targetCurrency);
 
   const container = el('holdingsContainer');
   if (lots.length === 0) {
@@ -84,7 +91,6 @@ function renderHoldings() {
     selectedSymbol = syms[0];
   }
 
-  const countryCode = el('taxCountrySelect').value;
   container.innerHTML = syms.map(sym => {
     const symLots = lots.filter(l => l.symbol === sym).sort((a, b) => a.buyDate.localeCompare(b.buyDate));
     const curr = inferNativeCurrency(sym);
@@ -143,11 +149,10 @@ function syncSymbolSelectors(syms) {
     `<option value="${escapeHtml(l.id)}" ${l.id === currentLotId ? 'selected' : ''}>${escapeHtml(l.buyDate)} — ${l.quantity} @ ${l.buyPrice}</option>`
   ).join('');
 
-  const defaultLot = symLots[0];
   const priceInput = el('taxSellPriceInput');
-  if (defaultLot && (!priceInput.value || priceInput.dataset.autoFor !== selectedSymbol)) {
-    priceInput.value = String((defaultLot.buyPrice * 1.2).toFixed(2));
-    priceInput.dataset.autoFor = selectedSymbol;
+  if (priceInput.dataset.symbol !== selectedSymbol) {
+    priceInput.value = '';
+    priceInput.dataset.symbol = selectedSymbol;
   }
 }
 
@@ -176,13 +181,22 @@ function runEstimate() {
   }
 
   const countryCode = el('taxCountrySelect').value;
-  const sellPrice = Number(el('taxSellPriceInput').value);
+  const sellPriceRaw = el('taxSellPriceInput').value.trim();
+  const sellPrice = Number(sellPriceRaw);
   const sellDate = el('taxSellDateInput').value || new Date().toISOString().slice(0, 10);
   const qtyRaw = el('taxQtyInput').value.trim();
   const quantity = qtyRaw === '' ? null : Number(qtyRaw);
   const lotId = el('taxLotScopeSelect').value || null;
 
   el('taxTargetTitle').textContent = `${selectedSymbol} (${inferNativeCurrency(selectedSymbol)})`;
+
+  if (sellPriceRaw === '') {
+    el('taxRegimeBadge').textContent = TAX_COUNTRIES[countryCode]?.countryName || '--';
+    ruleSummaryEl.textContent = 'Please enter a simulated sell price above to calculate capital gains tax.';
+    ruleSummaryEl.classList.remove('hidden');
+    resultsWrap.classList.add('hidden');
+    return;
+  }
 
   try {
     const res = estimateCapitalGains({
@@ -264,6 +278,7 @@ function runEstimate() {
 
 function openLotModal(lot = null) {
   el('lotModalErr').classList.add('hidden');
+  el('symbolSearchResults').classList.add('hidden');
   el('lotModalTitle').textContent = lot ? 'Edit Holding Lot' : 'Add Holding Lot';
   el('lotIdInput').value = lot ? lot.id : '';
   el('lotSymbolInput').value = lot ? lot.symbol : (selectedSymbol || '');
@@ -273,6 +288,61 @@ function openLotModal(lot = null) {
   el('lotNotesInput').value = lot ? lot.notes : '';
   el('lotModal').showModal();
 }
+
+let symbolSearchTimer = null;
+
+function renderSymbolSearchResults(items) {
+  const box = el('symbolSearchResults');
+  if (!items || items.length === 0) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = items.map(item => `
+    <button type="button" class="symbol-ac-item" data-pick-symbol="${escapeHtml(item.symbol)}">
+      <span>
+        <strong class="mono-num text-cyan">${escapeHtml(item.symbol)}</strong>
+        <span style="color:var(--text-muted); margin-left:0.35rem;">${escapeHtml(item.name || '')}</span>
+      </span>
+      <span class="pill">${escapeHtml(item.exchange || '')}</span>
+    </button>
+  `).join('');
+  box.classList.remove('hidden');
+}
+
+el('lotSymbolInput').addEventListener('input', () => {
+  const q = el('lotSymbolInput').value.trim();
+  if (!q) {
+    renderSymbolSearchResults([]);
+    return;
+  }
+  const local = searchLocalInstruments(q, 8);
+  renderSymbolSearchResults(local);
+
+  clearTimeout(symbolSearchTimer);
+  if (prefs.quoteProxyUrl && q.length >= 2) {
+    symbolSearchTimer = setTimeout(async () => {
+      try {
+        const remote = await searchYahooSymbols(q, prefs.quoteProxyUrl);
+        if (remote.length > 0 && el('lotSymbolInput').value.trim() === q) {
+          const seen = new Set(remote.map(r => r.symbol));
+          const merged = [...remote, ...local.filter(l => !seen.has(l.symbol))].slice(0, 8);
+          renderSymbolSearchResults(merged);
+        }
+      } catch {
+        // Keep local results silently
+      }
+    }, 250);
+  }
+});
+
+el('symbolSearchResults').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-pick-symbol]');
+  if (!btn) return;
+  el('lotSymbolInput').value = btn.dataset.pickSymbol;
+  renderSymbolSearchResults([]);
+  el('lotQtyInput').focus();
+});
 
 function loadSamplePortfolio() {
   lots = SAMPLE_LOTS.map(validateLotInput);
@@ -388,13 +458,20 @@ el('taxSellDateInput').addEventListener('change', () => {
 el('taxWaitLtcgChk').addEventListener('change', () => {
   if (!selectedSymbol) return;
   if (el('taxWaitLtcgChk').checked) {
+    const sellPrice = Number(el('taxSellPriceInput').value);
+    if (!Number.isFinite(sellPrice) || sellPrice <= 0) {
+      el('taxWaitLtcgChk').checked = false;
+      el('taxSellPriceInput').focus();
+      showToast('Please enter a sell price first');
+      return;
+    }
     savedSellDateBeforeWait = el('taxSellDateInput').value;
     const est = estimateCapitalGains({
       countryCode: el('taxCountrySelect').value,
       symbol: selectedSymbol,
       lots,
       lotId: el('taxLotScopeSelect').value || null,
-      sellPrice: Number(el('taxSellPriceInput').value) || 1,
+      sellPrice,
       sellDate: savedSellDateBeforeWait,
       quantity: el('taxQtyInput').value ? Number(el('taxQtyInput').value) : null
     });
@@ -413,10 +490,15 @@ el('btnFetchQuote').addEventListener('click', async () => {
   try {
     const q = await fetchLiveQuote(selectedSymbol, prefs.quoteProxyUrl);
     el('taxSellPriceInput').value = String(q.price);
+    el('taxSellPriceInput').dataset.symbol = selectedSymbol;
     runEstimate();
     showToast(`Fetched ${q.symbol}: ${q.price} (${q.source})`);
   } catch (err) {
-    showToast(`${err.message} — enter price manually`);
+    const msg = `Live quote unavailable for ${selectedSymbol} (${err.message}). Please enter the sell price manually.`;
+    el('taxErrorBanner').textContent = msg;
+    el('taxErrorBanner').classList.remove('hidden');
+    el('taxSellPriceInput').focus();
+    showToast('Please enter sell price manually');
   }
 });
 

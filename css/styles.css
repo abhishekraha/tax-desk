@@ -593,3 +593,45 @@ dialog.modal::backdrop {
   font-size: 0.8rem;
   box-shadow: 0 10px 25px rgba(2, 6, 23, 0.6);
 }
+
+.field-ac-wrap {
+  position: relative;
+}
+
+.symbol-autocomplete {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 210px;
+  overflow-y: auto;
+  background: #0b1120;
+  border: 1px solid var(--border-medium);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.75);
+  z-index: 50;
+}
+
+.symbol-ac-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border: none;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+  background: transparent;
+  color: var(--text-main);
+  font-size: 0.76rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.symbol-ac-item:last-child {
+  border-bottom: none;
+}
+
+.symbol-ac-item:hover {
+  background: rgba(56, 189, 248, 0.12);
+}

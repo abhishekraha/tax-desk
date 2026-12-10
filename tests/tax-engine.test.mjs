@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { estimateCapitalGains, inferExchangeCountry } from '../js/tax-engine.js';
 import { exportLotsCsv, exportLotsJson, importLotsFromText, validateLotInput } from '../js/storage.js';
+import { searchLocalInstruments } from '../js/instruments.js';
 
 const baseLots = [
   { id: 'lot-1', symbol: 'TCS.NS', quantity: 10, buyPrice: 3000, buyDate: '2024-01-10', createdAtEpochMs: 1 },
@@ -120,4 +121,15 @@ test('JSON and CSV import/export round-trip', () => {
   const fromCsv = importLotsFromText(exportLotsCsv(lots));
   assert.equal(fromCsv.length, 1);
   assert.equal(fromCsv[0].notes, 'Core, hold');
+});
+
+test('searchLocalInstruments finds symbols by company name or ticker', () => {
+  const dp = searchLocalInstruments('data patterns');
+  assert.equal(dp[0].symbol, 'DATAPATTNS.NS');
+
+  const apple = searchLocalInstruments('apple');
+  assert.equal(apple[0].symbol, 'AAPL');
+
+  const sber = searchLocalInstruments('sber');
+  assert.equal(sber[0].symbol, 'SBER.ME');
 });
