@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tax Desk — Capital Gains &amp; FIFO Portfolio Estimator</title>
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">TD</div>
+      <div>
+        <div class="brand-title">TAX DESK</div>
+        <div class="brand-sub">Standalone Capital Gains &amp; FIFO Lot Estimator (Local Browser Storage)</div>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" id="btnAddLot" class="btn btn-primary">+ Add Holding Lot</button>
+      <button type="button" id="btnImportExport" class="btn">Import / Export</button>
+      <button type="button" id="btnLoadSample" class="btn">Load Sample</button>
+      <button type="button" id="btnMenu" class="btn btn-icon" aria-label="Open menu" aria-expanded="false" title="Settings &amp; Rules">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="desk-container">
+    <!-- Left Column: Open Holdings & FIFO Lots -->
+    <section class="panel" aria-label="Open Holdings">
+      <div class="panel-header">
+        <div>
+          <div class="panel-kicker">Portfolio Lots</div>
+          <div class="panel-title">Open Holdings (Saved Locally)</div>
+        </div>
+        <span id="fxStatusPill" class="pill mono-num">FX: Defaults</span>
+      </div>
+      <div class="panel-body">
+        <div class="summary-strip">
+          <div class="summary-card">
+            <span class="summary-lbl">Symbols</span>
+            <span id="sumSymbols" class="summary-val mono-num">0</span>
+          </div>
+          <div class="summary-card">
+            <span class="summary-lbl">Open Lots</span>
+            <span id="sumLots" class="summary-val mono-num">0</span>
+          </div>
+          <div class="summary-card">
+            <span class="summary-lbl">Total Invested (USD Eq.)</span>
+            <span id="sumInvestedUsd" class="summary-val mono-num">$0.00</span>
+          </div>
+        </div>
+
+        <div id="holdingsContainer"></div>
+      </div>
+    </section>
+
+    <!-- Right Column: Visualize Sell & Capital Gains Tax Estimator -->
+    <section class="panel" aria-label="Capital Gains Tax Estimator">
+      <div class="panel-header">
+        <div>
+          <div class="panel-kicker">Visualize Sell &bull; FIFO Simulation</div>
+          <div class="panel-title" id="taxTargetTitle">Select a holding or add a lot</div>
+        </div>
+        <span id="taxRegimeBadge" class="pill">--</span>
+      </div>
+
+      <div class="panel-body">
+        <div class="form-grid">
+          <div class="field">
+            <label for="taxCountrySelect">Tax Domicile</label>
+            <select id="taxCountrySelect">
+              <option value="IN">India (IN)</option>
+              <option value="US">United States (US)</option>
+              <option value="AE">UAE / Dubai (AE)</option>
+              <option value="RU">Russia (RU)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="taxSymbolSelect">Symbol</label>
+            <select id="taxSymbolSelect"></select>
+          </div>
+          <div class="field">
+            <label for="taxQtyInput">Sell Quantity</label>
+            <input id="taxQtyInput" type="number" step="any" min="0.000001" placeholder="All">
+          </div>
+          <div class="field">
+            <label for="taxSellPriceInput">Simulated Sell Price</label>
+            <div class="input-with-btn">
+              <input id="taxSellPriceInput" type="number" step="any" min="0.000001" placeholder="Enter sell price">
+              <button type="button" id="btnFetchQuote" class="btn btn-sm" title="Attempt live quote lookup (requires CORS-enabled endpoint or proxy)">Live</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="taxSellDateInput">Simulated Sell Date</label>
+            <input id="taxSellDateInput" type="date">
+          </div>
+          <div class="field">
+            <label for="taxLotScopeSelect">Lot Scope</label>
+            <select id="taxLotScopeSelect">
+              <option value="">All Lots (FIFO)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="toggles-row">
+          <label class="chk-label" id="wrapExemptionChk">
+            <input type="checkbox" id="taxExemptionChk" checked>
+            <span>Apply ₹1.25L LTCG Exemption</span>
+          </label>
+          <label class="chk-label" id="wrapCessChk">
+            <input type="checkbox" id="taxCessChk" checked>
+            <span>Include 4% Health &amp; Education Cess</span>
+          </label>
+          <label class="chk-label" id="wrapWaitLtcgChk">
+            <input type="checkbox" id="taxWaitLtcgChk">
+            <span>Wait for LTCG Relief Date</span>
+          </label>
+        </div>
+
+        <div id="taxRuleSummary" class="banner-info hidden"></div>
+        <div id="taxForeignWarning" class="banner-warn hidden"></div>
+        <div id="taxErrorBanner" class="banner-err hidden"></div>
+
+        <div id="taxResultsWrap" class="hidden">
+          <div class="tax-summary-grid">
+            <div class="tax-stat-card">
+              <span class="summary-lbl">Total Estimated Tax</span>
+              <span id="resTotalTax" class="summary-val mono-num text-amber">--</span>
+            </div>
+            <div class="tax-stat-card">
+              <span class="summary-lbl">Net Proceeds After Tax</span>
+              <span id="resNetProceeds" class="summary-val mono-num text-cyan">--</span>
+            </div>
+            <div class="tax-stat-card">
+              <span class="summary-lbl">Pre-Tax Gain / Loss</span>
+              <span id="resPreTaxGain" class="summary-val mono-num">--</span>
+            </div>
+            <div class="tax-stat-card">
+              <span class="summary-lbl">Net Profit After Tax</span>
+              <span id="resNetProfit" class="summary-val mono-num">--</span>
+            </div>
+          </div>
+
+          <div class="tax-buckets" id="taxBucketsGrid">
+            <div class="bucket-card" id="bucketPrimary">
+              <div class="bucket-title" id="bucketPrimaryTitle">Short-Term</div>
+              <div class="kv-row"><span class="kv-lbl">Qty</span><strong id="stQty" class="mono-num">--</strong></div>
+              <div class="kv-row"><span class="kv-lbl">Gain / Loss</span><strong id="stGain" class="mono-num">--</strong></div>
+              <div class="kv-row"><span class="kv-lbl">Taxable Gain</span><strong id="stTaxable" class="mono-num">--</strong></div>
+              <div class="kv-row"><span class="kv-lbl">Tax</span><strong id="stTax" class="mono-num text-amber">--</strong></div>
+              <div class="kv-row"><span class="kv-lbl">Net Payout</span><strong id="stPayout" class="mono-num">--</strong></div>
+            </div>
+
+            <div class="bucket-card" id="bucketLongTerm">
+              <div class="bucket-title" id="bucketLongTermTitle">Long-Term</div>
+              <div class="kv-row"><span class="kv-lbl">Qty</span><strong id="ltQty" class="mono-num">--</strong></div>
+              <div class="kv-row"><span class="kv-lbl">Gain / Loss</span><strong id="ltGain" class="mono-num">--</strong></div>
+              <div class="kv-row"><span class="kv-lbl">Exemption</span><strong id="ltExemption" class="mono-num text-green">--</strong></div>
+              <div class="kv-row"><span class="kv-lbl">Tax</span><strong id="ltTax" class="mono-num text-amber">--</strong></div>
+              <div class="kv-row"><span class="kv-lbl">Net Payout</span><strong id="ltPayout" class="mono-num">--</strong></div>
+            </div>
+          </div>
+
+          <div id="projectionBox" class="projection-box hidden">
+            <div class="bucket-title text-green" id="projectionTitle">If Held Until Long-Term</div>
+            <div class="kv-row"><span class="kv-lbl">Eligible Date</span><strong id="projDate" class="mono-num">--</strong></div>
+            <div class="kv-row"><span class="kv-lbl">Days Remaining</span><strong id="projDays" class="mono-num text-amber">--</strong></div>
+            <div class="kv-row"><span class="kv-lbl">Tax if Held</span><strong id="projTax" class="mono-num">--</strong></div>
+            <div class="kv-row"><span class="kv-lbl">Tax Saved</span><strong id="projSavings" class="mono-num text-green">--</strong></div>
+            <div class="kv-row"><span class="kv-lbl">Final Payout if Held</span><strong id="projPayout" class="mono-num text-green">--</strong></div>
+          </div>
+
+          <div style="margin-top: 0.85rem;">
+            <span class="summary-lbl">Per-Lot FIFO Allocation Breakdown</span>
+            <div id="lotBreakdownList" class="lot-breakdown-list"></div>
+          </div>
+        </div>
+
+        <div id="pf-tax-static-note" class="banner-warn" style="margin-top: 0.9rem;">
+          <strong>Note:</strong> These tax rates, holding-period thresholds, and exemptions use static built-in rules and may be out of date. Please verify the current facts for your jurisdiction and raise an issue with the developer if any rule appears outdated.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add / Edit Lot Modal -->
+  <dialog id="lotModal" class="modal" aria-label="Add or Edit Holding Lot">
+    <form id="lotForm" class="modal-card" method="dialog">
+      <div class="modal-head">
+        <strong id="lotModalTitle">Add Holding Lot</strong>
+        <button type="button" class="btn btn-sm" id="btnCloseLotModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="lotIdInput">
+        <div class="form-grid">
+          <div class="field">
+            <label for="lotSymbolInput">Symbol (e.g. TCS.NS, AAPL, SBER.ME)</label>
+            <input id="lotSymbolInput" type="text" required placeholder="TCS.NS">
+          </div>
+          <div class="field">
+            <label for="lotQtyInput">Quantity</label>
+            <input id="lotQtyInput" type="number" step="any" min="0.000001" required value="1">
+          </div>
+          <div class="field">
+            <label for="lotBuyPriceInput">Buy Price (Native Currency)</label>
+            <input id="lotBuyPriceInput" type="number" step="any" min="0.000001" required placeholder="3650">
+          </div>
+          <div class="field">
+            <label for="lotBuyDateInput">Buy Date</label>
+            <input id="lotBuyDateInput" type="date" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="lotNotesInput">Notes (Optional)</label>
+          <input id="lotNotesInput" type="text" placeholder="Long-term holding">
+        </div>
+        <div id="lotModalErr" class="banner-err hidden"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="btnCancelLotModal">Cancel</button>
+        <button type="submit" class="btn btn-emerald">Save Lot</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Import / Export Modal -->
+  <dialog id="ioModal" class="modal" aria-label="Import or Export Lots">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong>Import / Export Holdings (JSON or CSV)</strong>
+        <button type="button" class="btn btn-sm" id="btnCloseIoModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <button type="button" id="btnDownloadJson" class="btn btn-primary btn-sm">Download JSON</button>
+          <button type="button" id="btnDownloadCsv" class="btn btn-primary btn-sm">Download CSV</button>
+          <button type="button" id="btnClearAllLots" class="btn btn-danger btn-sm">Clear All Lots</button>
+        </div>
+        <div class="field">
+          <label for="ioTextArea">Paste JSON or CSV (`symbol,quantity,buyPrice,buyDate,notes`)</label>
+          <textarea id="ioTextArea" rows="6" placeholder="TCS.NS,10,3650,2024-06-15,Core holding"></textarea>
+        </div>
+        <div id="ioErr" class="banner-err hidden"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="btnImportMerge" class="btn">Merge Imported</button>
+        <button type="button" id="btnImportReplace" class="btn btn-emerald">Replace All</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Right-side Slide-Over Menu Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <aside id="menuDrawer" class="drawer" aria-label="Settings and Rules">
+    <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.65rem;">
+      <strong style="font-size: 0.9rem; letter-spacing: 0.04em;">SETTINGS &amp; RULES</strong>
+      <button type="button" id="btnCloseDrawer" class="btn btn-sm">&times;</button>
+    </div>
+
+    <div class="field">
+      <label for="quoteProxyInput">Optional CORS Proxy URL for Live Quotes</label>
+      <input id="quoteProxyInput" type="url" placeholder="https://your-cors-proxy.example.com">
+      <span style="font-size: 0.7rem; color: var(--text-dim);">
+        GitHub Pages runs purely in your browser. Public Yahoo Finance blocks direct browser CORS, so live lookup uses this proxy if set; manual sell price always works offline.
+      </span>
+    </div>
+    <button type="button" id="btnSavePrefs" class="btn btn-primary btn-sm">Save Settings</button>
+
+    <div style="border-top: 1px solid var(--border-subtle); padding-top: 0.75rem;">
+      <span class="summary-lbl" style="margin-bottom: 0.45rem;">Supported Domicile Rules (Static)</span>
+      <div id="rulesReferenceList" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+    </div>
+  </aside>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
