@@ -44,6 +44,6 @@ Then open `http://localhost:8090`.
 
 ## Deploying to GitHub Pages
 
-1. Push this repository to GitHub with `main` as your default branch.
+1. Push this repository to GitHub with `master` as your default branch.
 2. In **Settings → Pages**, set **Source** to **GitHub Actions**.
-3. The included [`.github/workflows/pages.yml`](.github/workflows/pages.yml) workflow deploys the static site automatically on every push to `main`.
+3. The included [`.github/workflows/pages.yml`](.github/workflows/pages.yml) workflow deploys the static site automatically on every push to `master`.
